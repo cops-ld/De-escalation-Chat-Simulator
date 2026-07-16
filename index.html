@@ -1,0 +1,628 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>De-escalation Chat Simulator</title>
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,400;9..144,500;9..144,600&family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+  :root{
+    --ink:#000000;
+    --ink-soft:#53585c;
+    --paper:#f1f8f6;
+    --panel:#ffffff;
+    --border:#d7e6e1;
+    --heat-high:#c94a3f;
+    --heat-mid:#c98a1f;
+    --heat-low:#0f6e57;
+    --teal:#85D6C1;
+    --teal-deep:#12694f;
+    --accent:var(--teal-deep);
+    --accent-soft:#dff6ee;
+    --system:#8a6a2a;
+    --system-bg:#fbf1dd;
+  }
+  *{box-sizing:border-box;}
+  html,body{margin:0;padding:0;}
+  body{
+    background:var(--paper);
+    color:var(--ink);
+    font-family:'IBM Plex Sans',sans-serif;
+    min-height:100vh;
+    padding:32px 16px;
+  }
+  .wrap{max-width:920px;margin:0 auto;}
+  .eyebrow{
+    font-family:'IBM Plex Mono',monospace;
+    font-size:11.5px;
+    letter-spacing:.14em;
+    text-transform:uppercase;
+    color:var(--ink-soft);
+    margin-bottom:6px;
+  }
+  h1{
+    font-family:'Fraunces',serif;
+    font-weight:600;
+    font-size:clamp(28px,4vw,40px);
+    margin:0 0 4px 0;
+    letter-spacing:-.01em;
+  }
+  .sub{color:var(--ink-soft);font-size:14.5px;margin:0 0 28px 0;max-width:60ch;}
+
+  /* ---------- Case select ---------- */
+  .grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:14px;}
+  .case-card{
+    background:var(--panel);
+    border:1px solid var(--border);
+    border-radius:10px;
+    padding:18px 18px 16px;
+    display:flex;flex-direction:column;
+    gap:10px;
+    transition:border-color .15s ease, transform .15s ease;
+  }
+  .case-card:hover{border-color:var(--teal);transform:translateY(-1px);}
+  .case-tag{
+    font-family:'IBM Plex Mono',monospace;
+    font-size:11px;color:var(--accent);
+    letter-spacing:.08em;
+  }
+  .case-title{font-family:'Fraunces',serif;font-size:19px;font-weight:600;line-height:1.25;}
+  .case-teaser{font-size:13.5px;color:var(--ink-soft);line-height:1.45;flex-grow:1;}
+  .btn{
+    font-family:'IBM Plex Sans',sans-serif;
+    font-weight:600;font-size:13.5px;
+    border:none;border-radius:7px;
+    padding:9px 14px;cursor:pointer;
+    background:var(--ink);color:#fff;
+    transition:opacity .15s ease;
+  }
+  .btn:hover{opacity:.85;}
+  .btn.secondary{background:transparent;color:var(--ink);border:1px solid var(--border);}
+  .btn.ghost{background:transparent;color:var(--accent);padding:6px 4px;}
+  .btn:disabled{opacity:.45;cursor:not-allowed;}
+
+  /* ---------- Chat screen ---------- */
+  .chat-shell{
+    background:var(--panel);border:1px solid var(--border);border-radius:18px;overflow:hidden;
+    display:flex;flex-direction:column;
+    height:min(76vh,680px);min-height:460px;
+    box-shadow:0 1px 2px rgba(20,24,32,.04), 0 14px 32px rgba(20,24,32,.07);
+  }
+  .chat-top{
+    display:flex;align-items:center;justify-content:space-between;gap:16px;flex:0 0 auto;
+    padding:12px 16px;
+    background:linear-gradient(180deg,#fff,#fafbfc);
+  }
+  .top-left{display:flex;align-items:center;gap:11px;min-width:0;}
+  .avatar{
+    width:36px;height:36px;border-radius:50%;
+    background:var(--teal);color:var(--ink);
+    display:flex;align-items:center;justify-content:center;
+    font-family:'Fraunces',serif;font-weight:600;font-size:14px;flex-shrink:0;
+  }
+  .top-meta .ticket{font-family:'IBM Plex Mono',monospace;font-size:10.5px;color:var(--ink-soft);}
+  .top-meta .name{font-weight:600;font-size:14px;}
+  .status-line{display:flex;align-items:center;gap:5px;margin-top:1px;}
+  .status-line .dot{width:6px;height:6px;border-radius:50%;flex-shrink:0;}
+  .status-line .gauge-state{
+    font-family:'IBM Plex Mono',monospace;font-size:10.5px;font-weight:600;letter-spacing:.05em;
+  }
+  .top-right{display:flex;align-items:center;gap:8px;flex-shrink:0;}
+
+  .tension-strip{height:3px;width:100%;background:#e7e9ee;flex:0 0 auto;}
+  .tension-fill{height:100%;transition:width .6s ease, background .6s ease;}
+
+  .log{padding:16px;display:flex;flex-direction:column;gap:10px;flex:1 1 auto;overflow-y:auto;background:var(--paper);}
+  .msg-row{display:flex;flex-direction:column;max-width:74%;}
+  .msg-row.customer{align-self:flex-start;align-items:flex-start;}
+  .msg-row.agent{align-self:flex-end;align-items:flex-end;}
+  .msg-row.system{align-self:center;align-items:center;max-width:94%;}
+  .msg-row + .msg-row{margin-top:1px;}
+  .msg{padding:9px 13px;border-radius:15px;font-size:14px;line-height:1.48;white-space:pre-wrap;box-shadow:0 1px 1px rgba(20,24,32,.03);}
+  .msg-row.customer .msg{background:#fff;border:1px solid var(--border);border-bottom-left-radius:4px;}
+  .msg-row.agent .msg{background:var(--accent);color:#fff;border-bottom-right-radius:4px;}
+  .msg-row.system .msg{
+    background:var(--system-bg);color:var(--system);
+    border:1px dashed #d8bd7a;font-family:'IBM Plex Mono',monospace;font-size:12px;
+    text-align:left;border-radius:9px;box-shadow:none;
+  }
+  .msg-time{font-size:10px;color:var(--ink-soft);margin:3px 4px 0;font-family:'IBM Plex Mono',monospace;}
+
+  .typing-bubble{display:inline-flex;gap:4px;align-items:center;padding:11px 14px;background:#fff;border:1px solid var(--border);border-radius:15px;border-bottom-left-radius:4px;}
+  .typing-bubble .dot{width:6px;height:6px;border-radius:50%;background:var(--ink-soft);animation:blink 1.2s infinite ease-in-out;}
+  .typing-bubble .dot:nth-child(2){animation-delay:.2s;}
+  .typing-bubble .dot:nth-child(3){animation-delay:.4s;}
+  @keyframes blink{0%,80%,100%{opacity:.3;}40%{opacity:1;}}
+  .wrap-up-note{align-self:center;font-size:12px;color:var(--ink-soft);font-style:italic;padding:4px 10px;}
+
+  .composer{display:flex;gap:8px;padding:12px 14px;border-top:1px solid var(--border);background:#fafbfc;flex:0 0 auto;}
+  textarea{
+    flex-grow:1;resize:none;border:1px solid var(--border);border-radius:10px;
+    padding:10px 13px;font-family:'IBM Plex Sans',sans-serif;font-size:14px;
+    min-height:42px;max-height:120px;
+  }
+  textarea:focus{outline:2px solid var(--accent-soft);border-color:var(--accent);}
+
+  .error-banner{background:#fdecea;color:#8a2e24;border:1px solid #f0c4bd;border-radius:8px;padding:10px 14px;font-size:13px;margin:10px 16px 0;flex:0 0 auto;}
+
+  /* framework drawer */
+  .drawer{
+    position:fixed;top:0;right:0;height:100%;width:min(340px,88vw);
+    background:var(--panel);border-left:1px solid var(--border);
+    box-shadow:-8px 0 24px rgba(0,0,0,.08);
+    transform:translateX(100%);transition:transform .25s ease;
+    padding:20px;overflow-y:auto;z-index:20;
+  }
+  .drawer.open{transform:translateX(0);}
+  .drawer h3{font-family:'Fraunces',serif;font-size:17px;margin:18px 0 6px;}
+  .drawer h3:first-of-type{margin-top:0;}
+  .drawer p{font-size:13px;color:var(--ink-soft);line-height:1.5;margin:0 0 4px;}
+  .drawer ul{margin:4px 0 0;padding-left:18px;font-size:13px;color:var(--ink-soft);}
+  .drawer-close{float:right;}
+  .scrim{position:fixed;inset:0;background:rgba(20,24,32,.25);z-index:15;display:none;}
+  .scrim.show{display:block;}
+
+  /* feedback */
+  .report{background:var(--panel);border:1px solid var(--border);border-radius:12px;padding:26px;}
+  .report-top{display:flex;align-items:center;gap:14px;margin-bottom:18px;}
+  .emoji{font-size:34px;}
+  .report h2{font-family:'Fraunces',serif;margin:0;font-size:22px;}
+  .report-sub{color:var(--ink-soft);font-size:13px;margin-top:2px;}
+  .report-col{margin-bottom:16px;}
+  .report-col h4{font-size:12.5px;text-transform:uppercase;letter-spacing:.08em;color:var(--ink-soft);margin:0 0 8px;font-family:'IBM Plex Mono',monospace;}
+  .report-col ul{margin:0;padding-left:18px;font-size:14px;line-height:1.6;}
+  .closing-line{font-family:'Fraunces',serif;font-size:17px;margin:22px 0 16px;}
+  .report-actions{display:flex;gap:10px;}
+
+  .hidden{display:none !important;}
+  ::-webkit-scrollbar{width:8px;}
+  ::-webkit-scrollbar-thumb{background:#c7cbd4;border-radius:8px;}
+</style>
+</head>
+<body>
+<div class="wrap" id="app"></div>
+<div class="scrim" id="scrim"></div>
+<div class="drawer" id="drawer">
+  <button class="btn ghost drawer-close" id="drawerClose">Close ✕</button>
+  <div class="eyebrow">Reference</div>
+  <h1 style="font-size:20px;">The Framework</h1>
+  <h3>SEA — Acknowledge</h3>
+  <p>Reference at least one before moving on:</p>
+  <ul>
+    <li><b>Situation</b> — restate what's going on.</li>
+    <li><b>Emotion</b> — name how they're feeling.</li>
+    <li><b>Action</b> — credit what they've already tried.</li>
+  </ul>
+  <h3>Understand Their Needs</h3>
+  <p>Match your tone to what they actually need — you won't be told which type they are:</p>
+  <ul>
+    <li><b>Driver</b> — wants speed and a direct next step.</li>
+    <li><b>Analytical</b> — wants facts, logic, detail.</li>
+    <li><b>Expressive</b> — wants empathy and connection.</li>
+    <li><b>Friendly</b> — wants reassurance and warmth.</li>
+  </ul>
+  <h3>CUE — Show Care</h3>
+  <ul>
+    <li><b>Check</b> — what you reviewed or verified.</li>
+    <li><b>Update</b> — the current status, plainly.</li>
+    <li><b>Expectation</b> — what happens next, and when.</li>
+  </ul>
+  <p style="margin-top:14px;">Most of these cases can't be reversed. You're not scored on fixing the issue — you're scored on how the person feels by the end.</p>
+</div>
+
+<script>
+const MODEL = "claude-sonnet-4-6";
+
+const SCENARIOS = [
+  {
+    id:"payin",
+    tag:"CASE FILE — 01",
+    title:"Payment Not Reflecting",
+    teaser:"A payment was made, but the account still shows it unpaid — and the due date is close.",
+    name:"Maya",
+    ticket:"TCKT-4471",
+    startIntensity:82,
+    opening:"Maya: I paid this on time and it's STILL showing unpaid. Are you actually about to hit me with a late fee because of a glitch on YOUR end?",
+    systemMessage:"System Message: The payment has not posted because the customer used an incorrect payment reference number. The correct reference number is QWERTY88994.",
+    backend:{
+      framing:"Anxious and frustrated about a payment not reflecting, worried about late fees and credit impact. Leans accusatory at first.",
+      personality:"Expressive — needs empathy, emotional validation, and to feel heard before anything else lands.",
+      facts:"If the agent asks what payment reference number was used, the customer should answer QWERTY88894 (note it differs from the correct one, QWERTY88994, only in the middle digits — a believable typo)."
+    }
+  },
+  {
+    id:"freeze",
+    tag:"CASE FILE — 02",
+    title:"Account Frozen",
+    teaser:"A loan account is suddenly frozen with no explanation, and the customer wants specifics.",
+    name:"Derek",
+    ticket:"TCKT-4472",
+    startIntensity:78,
+    opening:"Derek: My account is frozen and nobody has told me why. I need the exact policy this falls under, not a vague answer.",
+    systemMessage:"System Message: The account is frozen due to a compliance review. Policy requires the agent to ask the customer: \"Do you currently hold a political position?\"",
+    backend:{
+      framing:"Urgent and suspicious about a sudden account freeze with no explanation given yet.",
+      personality:"Analytical — needs facts, clear logic, and specific detail, not warmth alone. Vague reassurance will not calm this person; precision will.",
+      facts:"The agent is required, at some point, to ask whether the customer currently holds a political position (this is a standard compliance question tied to the review). The customer can answer either way — improvise a plausible, brief answer that fits the character."
+    }
+  },
+  {
+    id:"limit",
+    tag:"CASE FILE — 03",
+    title:"Limit Increase Request",
+    teaser:"A loyal customer wants their credit limit raised today, and expects it to just happen.",
+    name:"Chris",
+    ticket:"TCKT-4473",
+    startIntensity:74,
+    opening:"Chris: I want my limit raised. Today. What do you need from me to make that happen?",
+    systemMessage:"System Message: The credit limit increase function is not yet available in the system.",
+    backend:{
+      framing:"Impatient and demanding, feels undervalued as a customer and wants quick, decisive action.",
+      personality:"Driver — needs speed, clarity, and a direct next step. Long explanations or hedging will frustrate this person further.",
+      facts:"There is no workaround — the feature genuinely does not exist yet. The agent cannot offer it as a live option; any relief has to come from a clear alternative or a concrete timeline, not from bending the rule."
+    }
+  },
+  {
+    id:"holiday",
+    tag:"CASE FILE — 04",
+    title:"Payment Holiday Denied",
+    teaser:"A stressed customer is asking for a break on payments — but the request came in late.",
+    name:"Priya",
+    ticket:"TCKT-4474",
+    startIntensity:80,
+    opening:"Priya: I can't make this payment right now. Please, I just need some breathing room. I don't know what else to do.",
+    systemMessage:"System Message: The customer is not eligible for a payment holiday because the request was made more than 5 days past the due date, and the past 2 invoices were paid late.",
+    backend:{
+      framing:"Overwhelmed and pleading — financially stressed and hoping for relief.",
+      personality:"Expressive — needs empathy and emotional validation above all; facts alone will land as cold.",
+      facts:"There is no way to grant the payment holiday for this cycle — it's a hard eligibility rule. Any comfort has to come from alternatives (e.g. what she can do differently next time, or what other support might exist), not from bending this rule."
+    }
+  },
+  {
+    id:"duedate",
+    tag:"CASE FILE — 05",
+    title:"Due Date Change Delay",
+    teaser:"A due-date change was approved, but the timing isn't matching what the customer expected.",
+    name:"Sam",
+    ticket:"TCKT-4475",
+    startIntensity:60,
+    opening:"Sam: I asked for my due date to move weeks ago and it still hasn't changed. This is getting frustrating :(",
+    systemMessage:"System Message: The due date change was approved but will only take effect starting the next invoice cycle.",
+    backend:{
+      framing:"Confused and mildly frustrated, but fundamentally reasonable — timing matters because it needs to line up with payday.",
+      personality:"Friendly — needs reassurance and a warm, relational tone more than hard logic; responds well to being treated kindly.",
+      facts:"The change was in fact approved — it just hasn't taken effect yet and won't until the next invoice cycle. This is genuinely good news buried in a delay; a good agent should surface that it WAS approved, not just that it's delayed."
+    }
+  }
+];
+
+let state = {};
+
+function nowTime(){
+  return new Date().toLocaleTimeString([], {hour:"2-digit", minute:"2-digit"});
+}
+function stripName(text){
+  return text.replace(/^[^:]{1,24}:\s*/, "");
+}
+
+let pendingTimer = null;
+const DEBOUNCE_MS = 2200;
+
+function resetState(scenario){
+  if(pendingTimer){ clearTimeout(pendingTimer); pendingTimer = null; }
+  state = {
+    screen:"chat",
+    scenario,
+    transcript:[{speaker:"customer", text:scenario.opening, time:nowTime()}],
+    notes:[],
+    intensity:scenario.startIntensity,
+    phase:"await_after_open",
+    turnCount:0,
+    resolved:false,
+    loading:false,
+    loadingKind:null,
+    error:null
+  };
+}
+
+const app = document.getElementById("app");
+const scrim = document.getElementById("scrim");
+const drawer = document.getElementById("drawer");
+document.getElementById("drawerClose").onclick = closeDrawer;
+scrim.onclick = closeDrawer;
+function openDrawer(){drawer.classList.add("open");scrim.classList.add("show");}
+function closeDrawer(){drawer.classList.remove("open");scrim.classList.remove("show");}
+
+function initials(name){return name.slice(0,1).toUpperCase();}
+
+function gaugeState(intensity){
+  if(intensity>=65) return {label:"HEATED", color:"var(--heat-high)"};
+  if(intensity>=35) return {label:"SIMMERING", color:"var(--heat-mid)"};
+  if(intensity>=15) return {label:"COOLING", color:"var(--heat-low)"};
+  return {label:"RESOLVED", color:"var(--heat-low)"};
+}
+
+function renderSelect(){
+  app.innerHTML = `
+    <div class="eyebrow">Agent Training Sim · Loan Support Desk</div>
+    <h1>De-escalation Chat Simulator</h1>
+    <p class="sub">Pick a case. You're the support agent — the customer's emotional state is live and reacts to how well you acknowledge, adapt, and reassure. Most of these can't be fixed outright; that's the point.</p>
+    <div class="grid" id="grid"></div>
+  `;
+  const grid = document.getElementById("grid");
+  SCENARIOS.forEach(s=>{
+    const card = document.createElement("div");
+    card.className = "case-card";
+    card.innerHTML = `
+      <div class="case-tag">${s.tag}</div>
+      <div class="case-title">${s.title}</div>
+      <div class="case-teaser">${s.teaser}</div>
+      <button class="btn">Open case</button>
+    `;
+    card.querySelector("button").onclick = ()=>{ resetState(s); renderChat(); };
+    grid.appendChild(card);
+  });
+}
+
+function renderChat(){
+  const s = state.scenario;
+  const gs = gaugeState(state.intensity);
+  app.innerHTML = `
+    <button class="btn ghost" id="backBtn" style="margin-bottom:10px;">← Case files</button>
+    <div class="chat-shell">
+      <div class="chat-top">
+        <div class="top-left">
+          <div class="avatar">${initials(s.name)}</div>
+          <div class="top-meta">
+            <div class="name">${s.name} · ${s.title}</div>
+            <div class="status-line">
+              <span class="dot" style="background:${gs.color}"></span>
+              <span class="gauge-state" style="color:${gs.color}">${gs.label}</span>
+              <span class="ticket">&nbsp;· ${s.ticket}</span>
+            </div>
+          </div>
+        </div>
+        <div class="top-right">
+          <button class="btn secondary" id="frameworkBtn">Framework</button>
+          <button class="btn secondary" id="endBtn">End case early</button>
+        </div>
+      </div>
+      <div class="tension-strip"><div class="tension-fill" style="width:${state.intensity}%;background:${gs.color};"></div></div>
+      ${state.error ? `<div class="error-banner">${state.error}</div>` : ""}
+      <div class="log" id="log"></div>
+      <div class="composer">
+        <textarea id="input" placeholder="Type your reply as the agent…" ${state.loading?"disabled":""}></textarea>
+        <button class="btn" id="sendBtn" ${state.loading?"disabled":""}>Send</button>
+      </div>
+    </div>
+  `;
+  document.getElementById("backBtn").onclick = renderSelect;
+  document.getElementById("frameworkBtn").onclick = openDrawer;
+  document.getElementById("endBtn").onclick = endCase;
+  const input = document.getElementById("input");
+  const sendBtn = document.getElementById("sendBtn");
+  sendBtn.onclick = handleSend;
+  input.addEventListener("keydown", e=>{
+    if(e.key==="Enter" && !e.shiftKey){ e.preventDefault(); handleSend(); }
+  });
+  const log = document.getElementById("log");
+  state.transcript.forEach(m=>{
+    const row = document.createElement("div");
+    row.className = "msg-row " + m.speaker;
+    const bubble = document.createElement("div");
+    bubble.className = "msg";
+    bubble.textContent = m.speaker === "customer" ? stripName(m.text) : m.text;
+    row.appendChild(bubble);
+    if(m.speaker !== "system"){
+      const time = document.createElement("div");
+      time.className = "msg-time";
+      time.textContent = m.time || "";
+      row.appendChild(time);
+    }
+    log.appendChild(row);
+  });
+  if(state.loading){
+    if(state.loadingKind === "feedback"){
+      const note = document.createElement("div");
+      note.className = "wrap-up-note";
+      note.textContent = "Wrapping up the case…";
+      log.appendChild(note);
+    } else {
+      const row = document.createElement("div");
+      row.className = "msg-row customer";
+      row.innerHTML = `<div class="typing-bubble"><span class="dot"></span><span class="dot"></span><span class="dot"></span></div>`;
+      log.appendChild(row);
+    }
+  }
+  log.scrollTop = log.scrollHeight;
+  input.focus();
+}
+
+async function handleSend(){
+  const input = document.getElementById("input");
+  const text = input.value.trim();
+  if(!text || state.loading) return;
+  state.transcript.push({speaker:"agent", text, time:nowTime()});
+  state.error = null;
+  input.value = "";
+
+  if(state.phase === "await_after_open"){
+    renderChat();
+    state.transcript.push({speaker:"system", text: state.scenario.systemMessage, time:nowTime()});
+    state.phase = "await_after_system";
+    renderChat();
+    return;
+  }
+
+  // await_after_system or dynamic: show the agent's bubble right away, like a normal chat.
+  // The customer only reacts once the agent pauses for a moment, so multiple quick
+  // messages can be sent in a row before a reply comes in.
+  renderChat();
+  if(pendingTimer) clearTimeout(pendingTimer);
+  pendingTimer = setTimeout(triggerCustomerReaction, DEBOUNCE_MS);
+}
+
+async function triggerCustomerReaction(){
+  pendingTimer = null;
+  state.loading = true;
+  state.loadingKind = "customer";
+  renderChat();
+  try{
+    const result = await getCustomerReaction();
+    state.transcript.push({speaker:"customer", text: result.message, time:nowTime()});
+    state.intensity = Math.max(0, Math.min(100, result.intensity));
+    state.notes.push(result.note || "");
+    state.turnCount += 1;
+    state.resolved = !!result.resolved || state.intensity <= 12;
+    state.phase = "dynamic";
+  }catch(err){
+    state.error = "Couldn't reach the customer simulation — check your connection and try sending again.";
+  }
+  state.loading = false;
+  state.loadingKind = null;
+  renderChat();
+
+  if(state.resolved && !state.error){
+    setTimeout(()=>{ endCase(); }, 1400);
+  }
+}
+
+function transcriptAsText(){
+  return state.transcript.map(m=>{
+    if(m.speaker==="agent") return `You: ${m.text}`;
+    return m.text;
+  }).join("\n");
+}
+
+async function getCustomerReaction(){
+  const s = state.scenario;
+  const system = `You are role-playing ONLY as ${s.name}, a customer of a loan company, inside a customer-support chat simulator built to train support agents in de-escalation.
+
+FRAMING: ${s.backend.framing}
+WHAT THIS PERSON NEEDS TO CALM DOWN (never say this label out loud): ${s.backend.personality}
+SCENARIO-SPECIFIC FACTS: ${s.backend.facts}
+
+Current tension level: ${state.intensity}/100 (100 = furious, 0 = fully calm and satisfied).
+
+Every turn:
+1. Read the whole transcript so far, especially the agent's latest message(s).
+2. Judge the agent's LATEST message(s) against this framework:
+   - SEA: did they acknowledge the Situation, the Emotion, and/or the Action already taken?
+   - Understood needs: did they adapt tone/style to what this personality actually needs (speed+direction / facts+logic / empathy+validation / reassurance+warmth)?
+   - CUE: did they share what was Checked, give a clear Update, and set a clear Expectation for what happens next?
+3. Adjust tension accordingly. Strong, well-rounded responses across SEA + adaptation + CUE should drop tension substantially (roughly 15-30 points). Partial attempts drop it a little (5-12). Generic, dismissive, robotic, or emotion-ignoring responses should hold tension flat or raise it slightly (0-8 up). De-escalation should feel earned but reachable within a handful of good exchanges — this simulator is designed to NOT be overly difficult when the agent is genuinely doing the work.
+4. Stay strictly in character. Never break character, never mention this framework, never mention scoring or being an AI.
+5. Keep messages short (1-3 sentences) and emotionally real, matching the personality's needs even as it calms (e.g. a driver-type stays terse even while calming; an expressive-type stays warm and feeling-forward even while calm).
+6. If tension is at roughly 15 or below, sound genuinely relieved/settled and it's fine to set resolved to true.
+
+Respond with ONLY raw JSON, no markdown fences, no preamble, in exactly this shape:
+{"message": "${s.name}: <in-character reply>", "intensity": <integer 0-100>, "resolved": <true or false>, "note": "<one short sentence for later coaching notes, naming which SEA / adaptation / CUE elements the agent's latest message hit or missed>"}`;
+
+  const userText = `Transcript so far:\n${transcriptAsText()}\n\nProduce the next ${s.name} message now, as JSON only.`;
+
+  const response = await fetch("https://api.anthropic.com/v1/messages", {
+    method:"POST",
+    headers:{"Content-Type":"application/json"},
+    body: JSON.stringify({
+      model: MODEL,
+      max_tokens: 1000,
+      system,
+      messages:[{role:"user", content:userText}]
+    })
+  });
+  const data = await response.json();
+  const raw = (data.content || []).map(b=>b.text||"").join("\n");
+  const clean = raw.replace(/```json|```/g,"").trim();
+  return JSON.parse(clean);
+}
+
+async function endCase(){
+  if(state.loading || state.screen === "feedback") return;
+  if(pendingTimer){ clearTimeout(pendingTimer); pendingTimer = null; }
+  state.loading = true;
+  state.loadingKind = "feedback";
+  renderChat();
+  try{
+    const report = await getFeedback();
+    state.report = report;
+    state.screen = "feedback";
+  }catch(err){
+    state.error = "Couldn't generate the feedback report — check your connection and try again.";
+    state.loading = false;
+    state.loadingKind = null;
+    renderChat();
+    return;
+  }
+  state.loading = false;
+  state.loadingKind = null;
+  renderFeedback();
+}
+
+async function getFeedback(){
+  const s = state.scenario;
+  const system = `You are a supportive but honest coach for customer-service agents. You'll be given a full training role-play transcript for a loan-support case, plus short per-turn internal notes about how well the agent applied the SEA / Understood-Needs / CUE de-escalation framework. Write a final performance report.
+
+The customer in this case needed: ${s.backend.personality}
+Underlying situation: ${s.backend.framing}
+
+Reference SEA, adaptation-to-needs, and CUE by name in your feedback. Be specific and cite what the agent actually said. Be encouraging but not falsely positive — if something was weak, say so plainly and kindly.
+
+Respond with ONLY raw JSON, no markdown fences, no preamble, in exactly this shape:
+{"satisfaction": "👍 or 👎 — pick one based on whether the customer ended meaningfully calmer/satisfied by the end of the transcript", "went_well": ["2-4 short bullet strings, specific, citing SEA/adaptation/CUE by name"], "improve": ["1-3 short bullet strings naming which SEA or CUE element was weak or missing, and what to try instead"]}`;
+
+  const userText = `Full transcript:\n${transcriptAsText()}\n\nPer-turn internal coaching notes:\n${state.notes.map((n,i)=>`Turn ${i+1}: ${n}`).join("\n")}\n\nProduce the final report now, as JSON only.`;
+
+  const response = await fetch("https://api.anthropic.com/v1/messages", {
+    method:"POST",
+    headers:{"Content-Type":"application/json"},
+    body: JSON.stringify({
+      model: MODEL,
+      max_tokens: 1000,
+      system,
+      messages:[{role:"user", content:userText}]
+    })
+  });
+  const data = await response.json();
+  const raw = (data.content || []).map(b=>b.text||"").join("\n");
+  const clean = raw.replace(/```json|```/g,"").trim();
+  return JSON.parse(clean);
+}
+
+function renderFeedback(){
+  const s = state.scenario;
+  const r = state.report;
+  app.innerHTML = `
+    <button class="btn ghost" id="backBtn" style="margin-bottom:10px;">← Case files</button>
+    <div class="report">
+      <div class="report-top">
+        <div class="emoji">${r.satisfaction && r.satisfaction.includes("👎") ? "👎" : "👍"}</div>
+        <div>
+          <h2>${s.title} — closed out</h2>
+          <div class="report-sub">${s.ticket} · ${s.name}</div>
+        </div>
+      </div>
+      <div class="report-col">
+        <h4>What went well</h4>
+        <ul>${(r.went_well||[]).map(x=>`<li>${x}</li>`).join("")}</ul>
+      </div>
+      <div class="report-col">
+        <h4>What to improve</h4>
+        <ul>${(r.improve||[]).map(x=>`<li>${x}</li>`).join("")}</ul>
+      </div>
+      <div class="closing-line">Are you ready for the next chat?</div>
+      <div class="report-actions">
+        <button class="btn" id="nextBtn">Open another case</button>
+        <button class="btn secondary" id="retryBtn">Retry this case</button>
+      </div>
+    </div>
+  `;
+  document.getElementById("backBtn").onclick = renderSelect;
+  document.getElementById("nextBtn").onclick = renderSelect;
+  document.getElementById("retryBtn").onclick = ()=>{ resetState(s); renderChat(); };
+}
+
+renderSelect();
+</script>
+</body>
+</html>
